@@ -212,7 +212,7 @@ tr.drag-target-below td{border-bottom:2px solid var(--accent);}
           <button class="btn btn-ghost" id="btn-preview">预览</button>
           <button class="btn btn-ghost" id="btn-share">分享链接</button>
           <button class="btn btn-ghost" id="btn-export-png" title="导出 PNG"><i data-lucide="image-down"></i> 导出 PNG</button>
-          <button class="btn btn-ghost" id="btn-backup" title="备份当前报价"><i data-lucide="archive"></i> 备份</button>
+          <button class="btn btn-ghost" id="btn-backup" title="另存当前报价 JSON"><i data-lucide="file-json-2"></i> 另存 JSON</button>
           <button class="btn btn-ghost" id="btn-import" title="导入报价"><i data-lucide="archive-restore"></i> 导入</button>
           <button class="btn btn-ghost" id="btn-seal" title="上传签章"><i data-lucide="stamp"></i> 签章</button>
           <button class="btn btn-danger" id="btn-export-pdf">导出 PDF</button>
@@ -938,16 +938,28 @@ function uploadSeal(){
 }
 function removeSeal(){var q=getQ();if(!q)return;q.sealImg='';renderPreview();}
 function setSealSize(s){var q=getQ();if(!q)return;q.sealSize=s;renderPreview();}
-function backupJSON(){
+async function backupJSON(){
   saveCurrentQuote();saveStorage();
   var q=getQ();if(!q){showAlert('无法备份','请先打开一份报价。');return;}
   var data={format:'quoteit-quote',version:2,exportedAt:new Date().toISOString(),quote:q};
   var name=(q.title||'未命名报价').replace(/[\\/:*?"<>|]/g,'-').trim()||'未命名报价';
+  var fileName='quoteit-'+name+'-'+new Date().toISOString().slice(0,10)+'.json';
+  var json=JSON.stringify(data,null,2);
+  if(window.showSaveFilePicker){
+    try{
+      var handle=await window.showSaveFilePicker({suggestedName:fileName,types:[{description:'Quote It JSON 备份',accept:{'application/json':['.json']}}]});
+      var writable=await handle.createWritable();
+      await writable.write(new Blob([json],{type:'application/json'}));
+      await writable.close();
+      showToast('当前报价已另存');
+    }catch(err){if(err.name!=='AbortError')showAlert('保存失败','无法写入文件，请重新选择保存位置。');}
+    return;
+  }
   var a=document.createElement('a');
-  a.download='quoteit-'+name+'-'+new Date().toISOString().slice(0,10)+'.json';
-  a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2));
-  a.click();
-  showToast('当前报价已备份');
+  var url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+  a.download=fileName;a.href=url;a.click();
+  setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  showToast('浏览器不支持另存为，已下载当前报价');
 }
 function extractBackupQuotes(data){
   var list=[];
