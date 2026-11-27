@@ -7,21 +7,25 @@
 
   QI.closeModal=function(){
     var overlay=document.getElementById('modal-overlay');if(!overlay)return;
-    overlay.classList.remove('show');setTimeout(function(){overlay.setAttribute('aria-hidden','true');},160);
+    overlay.classList.remove('show');setTimeout(function(){if(!overlay.classList.contains('show'))overlay.setAttribute('aria-hidden','true');},160);
   };
   QI.showModal=function(title,message,options){
     options=options||{};
     var overlay=document.getElementById('modal-overlay'),input=document.getElementById('modal-input'),select=document.getElementById('modal-select'),buttons=document.getElementById('modal-btns');
     document.getElementById('modal-title').textContent=title;document.getElementById('modal-msg').textContent=message||'';
     input.hidden=!options.input;select.hidden=!options.select;buttons.innerHTML='';
-    if(options.input){input.value=options.value||'';input.placeholder=options.placeholder||'';}
+    input.onkeydown=null;
+    if(options.input){
+      input.value=options.value||'';input.placeholder=options.placeholder||'';
+      input.onkeydown=function(event){if(event.key==='Enter'&&!event.isComposing){event.preventDefault();buttons.querySelector('.btn-primary').click();}};
+    }
     if(options.select){select.innerHTML='';(options.select||[]).forEach(function(item){var opt=document.createElement('option');opt.value=item.value;opt.textContent=item.label;select.appendChild(opt);});}
     (options.buttons||[{label:'确认',primary:true}]).forEach(function(button){
       var el=document.createElement('button');el.type='button';el.className='btn '+(button.primary?'btn-primary':'btn-ghost');el.textContent=button.label;
       el.addEventListener('click',function(){var value=options.select?select.value:input.value;QI.closeModal();if(button.onClick)button.onClick(value);});buttons.appendChild(el);
     });
     overlay.removeAttribute('aria-hidden');overlay.classList.add('show');
-    setTimeout(function(){if(options.input)input.focus();else if(options.select)select.focus();else{var first=buttons.querySelector('button');if(first)first.focus();}},80);
+    setTimeout(function(){if(!overlay.classList.contains('show'))return;if(options.input){input.focus();input.select();}else if(options.select)select.focus();else{var first=buttons.querySelector('button');if(first)first.focus();}},80);
   };
   QI.showAlert=function(title,message,callback){QI.showModal(title,message,{buttons:[{label:'确认',primary:true,onClick:callback}]});};
   QI.showConfirm=function(title,message,callback){QI.showModal(title,message,{buttons:[{label:'取消'},{label:'确认',primary:true,onClick:callback}]});};
@@ -33,6 +37,28 @@
 
   QI.openSidebar=function(){document.body.classList.add('sidebar-open');};
   QI.closeSidebar=function(){document.body.classList.remove('sidebar-open');};
+
+  function bindRename(row,entry,key){
+    function rename(event){
+      if(event.target.closest('.item-del'))return;
+      event.preventDefault();
+      var isQuote=key==='title';
+      QI.captureCurrentForm();
+      QI.showPrompt(isQuote?'重命名文件':'重命名文件夹','',isQuote?'文件名称':'文件夹名称',function(name){
+        entry[key]=name;
+        row.querySelector('.item-name').textContent=name;
+        if(isQuote&&entry===QI.getCurrentQuote()){
+          document.getElementById('f-title').value=name;
+          document.getElementById('quote-title-display').textContent=name;
+          document.getElementById('mobile-title').textContent=name;
+          if(QI.state.previewOpen)QI.renderPreview();
+        }
+        QI.flushAutosave({manual:true});
+      },entry[key]);
+    }
+    row.addEventListener('dblclick',rename);
+    row.addEventListener('contextmenu',rename);
+  }
 
   QI.renderSidebar=function(){
     var state=QI.state,list=document.getElementById('quote-list');list.innerHTML='';
@@ -47,17 +73,29 @@
         if(quote){quote.folder=folder.id;QI.renderSidebar();QI.scheduleAutosave();}
       });
       row.querySelector('.item-del').addEventListener('click',function(event){event.stopPropagation();QI.deleteFolder(folder.id);});
+      bindRename(row,folder,'name');
       list.appendChild(row);
       state.quotes.filter(function(q){return q.folder===folder.id;}).forEach(function(q){list.appendChild(makeQuoteItem(q,28));});
     });
     QI.refreshIcons();
   };
 
+  QI.updateSidebarQuotes=function(){
+    var quotes=new Map(QI.state.quotes.map(function(q){return[q.id,q];}));
+    document.querySelectorAll('#quote-list [data-quote-id]').forEach(function(row){
+      var q=quotes.get(row.dataset.quoteId);
+      row.classList.toggle('active',q.id===QI.state.currentId);
+      row.querySelector('.item-name').textContent=q.title||'未命名报价';
+    });
+  };
+
   function makeQuoteItem(quote,indent){
     var row=document.createElement('button');row.type='button';row.className='sidebar-item'+(quote.id===QI.state.currentId?' active':'');row.style.paddingLeft=indent+'px';row.draggable=true;
+    row.dataset.quoteId=quote.id;
     row.innerHTML=icon('file-text')+'<span class="item-name">'+QI.esc(quote.title||'未命名报价')+'</span><span class="item-del" role="button" aria-label="删除报价单">×</span>';
     row.addEventListener('dragstart',function(event){event.dataTransfer.setData('qid',quote.id);row.style.opacity='.4';});row.addEventListener('dragend',function(){row.style.opacity='';});
     row.addEventListener('click',function(event){if(event.target.closest('.item-del')){QI.deleteQuote(quote.id);return;}QI.loadQuote(quote.id);QI.closeSidebar();});
+    bindRename(row,quote,'title');
     return row;
   }
 

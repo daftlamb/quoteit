@@ -27,61 +27,194 @@
     if(QI.state.previewOpen){QI.renderPreviewToolbar();QI.renderPreview();}QI.refreshIcons();
   };
 
-  function pageOpen(number,q,theme){return '<section class="pv-page '+QI.state.orientation+' '+presetFor(q).className+'" data-page="'+number+'" style="'+themeStyle(theme)+'"><div class="pv-document">';}
+  function pageOpen(number,q,theme,orientation){return '<section class="pv-page '+orientation+' '+presetFor(q).className+'" data-page="'+number+'" style="'+themeStyle(theme)+'"><div class="pv-document">';}
   function pageClose(){return '</div>'+footer()+'</section>';}
   function footer(){return '<div class="pv-footer"><span class="pv-footer-mark">QI</span><span>Made by <a href="https://quoteit.cc">quoteit.cc</a></span></div>';}
   function header(q,studio){
     var html='<div class="pv-header"><div class="pv-brand-block"><div class="pv-brand">'+QI.esc(studio.name||'Mog Design')+'</div>';
     if(studio.web)html+='<div class="pv-brand-sub">'+QI.esc(studio.web)+'</div>';
     if(studio.email||studio.phone)html+='<div class="pv-brand-sub pv-contact-line">'+(studio.email?'<span>'+QI.esc(studio.email)+'</span>':'')+(studio.phone?'<span>'+QI.esc(studio.phone)+'</span>':'')+'</div>';
-    html+='</div><div class="pv-meta"><div><strong>'+QI.esc(q.title||'报价单')+'</strong></div><div>编号：'+QI.esc(q.number||'-')+'</div><div>日期：'+QI.esc(q.date||'-')+'</div><div>有效期：'+QI.esc(q.expiry||'-')+'</div></div></div>';
+    html+='</div><div class="pv-meta"><div><strong>'+QI.esc(q.title||'报价单')+'</strong></div><div>编号：'+QI.esc(q.number||'-')+'</div><div>日期：'+QI.esc(q.date||'-')+'</div>';
+    if(!q.hidePrices)html+='<div>有效期：'+QI.esc(q.expiry||'-')+'</div>';
+    html+='</div></div>';
     return html;
   }
   function intro(q,studio){
     var html='';if(q.client||q.contact){html+='<div class="pv-section"><div class="pv-section-title">客户信息</div>';if(q.client)html+='<div>'+QI.esc(q.client)+'</div>';if(q.contact)html+='<div style="color:var(--pv-muted)">'+QI.esc(q.contact)+'</div>';html+='</div>';}
-    if(q.desc)html+='<div class="pv-section"><div class="pv-section-title">项目描述</div><div class="pv-description">'+QI.esc(q.desc)+'</div></div>';
+    if(q.desc)html+='<div class="pv-section"><div class="pv-section-title">项目描述</div><div class="pv-description pv-flow-text">'+QI.esc(q.desc)+'</div></div>';
     if(studio.addr)html+='<div class="pv-section pv-studio-address"><div class="pv-section-title">工作室地址</div><div style="color:var(--pv-muted)">'+QI.esc(studio.addr)+'</div></div>';
     return html;
   }
-  function gridWidths(){var vis=QI.state.colVis,weights=[2];if(vis.cat)weights.push(1);if(vis.qty)weights.push(.65);if(vis.price)weights.push(.9);weights.push(.9);var total=weights.reduce(function(sum,n){return sum+n;},0);return weights.map(function(n){return(n/total*100).toFixed(3)+'%';});}
-  function quoteGrid(items,q,continued){
-    var vis=QI.state.colVis,widths=gridWidths(),column=0,cur=QI.esc(q.currency||'¥'),html='<div class="pv-section pv-quote-page'+(continued?' continued':'')+'"><div class="pv-section-title">报价明细'+(continued?'（续）':'')+'</div><div class="pv-quote-grid"><div class="pv-grid-row pv-grid-head"><div style="width:'+widths[column++]+'">项目</div>';
-    if(vis.cat)html+='<div style="width:'+widths[column++]+'">类别</div>';if(vis.qty)html+='<div class="r" style="width:'+widths[column++]+'">数量</div>';if(vis.price)html+='<div class="r" style="width:'+widths[column++]+'">单价</div>';html+='<div class="r" style="width:'+widths[column]+'">小计</div></div>';
-    (items||[]).forEach(function(item){
-      if(item.type==='group'){html+='<div class="pv-grid-row pv-grid-group"><div>'+QI.esc(item.name||'分组')+'</div></div>';return;}
-      var subtotal=(parseFloat(item.qty)||0)*(parseFloat(item.price)||0);column=0;html+='<div class="pv-grid-row"><div style="width:'+widths[column++]+'">'+QI.esc(item.name||'-')+'</div>';
-      if(vis.cat)html+='<div style="width:'+widths[column++]+'">'+QI.esc(item.cat||'')+'</div>';if(vis.qty)html+='<div class="r" style="width:'+widths[column++]+'">'+(parseFloat(item.qty)||0)+'</div>';if(vis.price)html+='<div class="r" style="width:'+widths[column++]+'">'+cur+QI.money(item.price)+'</div>';html+='<div class="r" style="width:'+widths[column]+'">'+cur+QI.money(subtotal)+'</div></div>';if(item.note)html+='<div class="pv-grid-row pv-grid-note"><div>'+QI.esc(item.note)+'</div></div>';
-    });return html+'</div></div>';
+  function quoteColumns(q){
+    var vis=QI.state.colVis,columns=[{label:'项目',weight:2,value:function(item){return item.name||'-';}}];
+    if(vis.cat)columns.push({label:'类别',weight:1,value:function(item){return item.cat||'';}});
+    if(vis.qty)columns.push({label:'数量',weight:.65,right:true,value:function(item){return parseFloat(item.qty)||0;}});
+    if(q.hidePrices){
+      if(vis.start&&(q.items||[]).some(function(item){return item.start;}))columns.push({label:'开始',weight:1,value:function(item){return item.start||'';}});
+      if(vis.end&&(q.items||[]).some(function(item){return item.end;}))columns.push({label:'结束',weight:1,value:function(item){return item.end||'';}});
+    }else{
+      var currency=q.currency||'¥';
+      if(vis.price)columns.push({label:'单价',weight:1,right:true,value:function(item){return currency+QI.money(item.price);}});
+      columns.push({label:'小计',weight:1,right:true,value:function(item){return currency+QI.money((parseFloat(item.qty)||0)*(parseFloat(item.price)||0));}});
+    }
+    return columns;
   }
-  function totalsAndNotes(q){
-    var totals=QI.calcTotals(q),cur=QI.esc(q.currency||'¥'),html='<div class="pv-section pv-totals"><div class="pv-total-row"><span class="lbl">小计</span><span>'+cur+QI.money(totals.subtotal)+'</span></div>';if(totals.discount)html+='<div class="pv-total-row"><span class="lbl">折扣 ('+q.discount+'%)</span><span>-'+cur+QI.money(totals.discount)+'</span></div>';if(totals.tax)html+='<div class="pv-total-row"><span class="lbl">税费 ('+q.tax+'%)</span><span>'+cur+QI.money(totals.tax)+'</span></div>';html+='<div class="pv-total-row grand"><span>合计</span><span>'+cur+QI.money(totals.total)+'</span></div></div>';if(q.notes)html+='<div class="pv-section"><div class="pv-section-title">备注</div><div class="pv-notes">'+QI.esc(q.notes)+'</div></div>';if(q.sealImg&&String(q.sealImg).indexOf('data:image/')===0){var size=Math.min(180,Math.max(70,parseInt(q.sealSize,10)||120));html+='<div class="pv-seal" style="height:'+(size+10)+'px"><img src="'+QI.esc(q.sealImg)+'" width="'+size+'" height="'+size+'" alt="工作室签章"></div>';}return html;
+  function quoteRow(columns,item){
+    if(item&&item.type==='group')return '<div class="pv-grid-row pv-grid-group"><div>'+QI.esc(item.name||'分组')+'</div></div>';
+    var total=columns.reduce(function(sum,column){return sum+column.weight;},0);
+    return '<div class="pv-grid-row'+(item?'':' pv-grid-head')+'">'+columns.map(function(column,index){
+      return '<div '+(column.right?'class="r" ':index===0&&item?'class="pv-flow-text" ':'')+'style="flex-basis:'+(column.weight/total*100)+'%">'+QI.esc(item?column.value(item):column.label)+'</div>';
+    }).join('')+'</div>';
   }
-  function buildGanttSVG(items,width){
-    var dates=[];items.forEach(function(item){dates.push(item.start,item.end);});dates.sort();var min=new Date(dates[0]+'T00:00:00'),max=new Date(dates[dates.length-1]+'T00:00:00'),days=Math.max(1,Math.ceil((max-min)/86400000)+1),head=34,row=34,pad=120,height=head+items.length*row+10,colors=QI.PALETTES[QI.state.palette].colors,svg='<svg class="pv-gantt-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="工作计划甘特图"><rect width="'+width+'" height="'+height+'" fill="#f7f7f5"/>';
-    for(var day=0;day<=days;day++){var x=pad+day/days*(width-pad-20),date=new Date(min.getTime()+day*86400000);if(day===0||date.getDate()===1||day===days){svg+='<text x="'+(x-10).toFixed(2)+'" y="18" fill="#666" font-size="10" font-family="Outfit, Noto Sans SC, sans-serif">'+(date.getMonth()+1)+'/'+date.getDate()+'</text><line x1="'+x.toFixed(2)+'" y1="'+head+'" x2="'+x.toFixed(2)+'" y2="'+height+'" stroke="#dedede"/>';}}
-    items.forEach(function(item,index){var y=head+index*row,start=(new Date(item.start+'T00:00:00')-min)/86400000,end=Math.max(start,(new Date(item.end+'T00:00:00')-min)/86400000)+1,x1=pad+start/days*(width-pad-20),x2=pad+end/days*(width-pad-20);svg+='<text x="8" y="'+(y+row/2+4)+'" fill="#222" font-size="12" font-family="Outfit, Noto Sans SC, sans-serif">'+QI.esc((item.name||'-').slice(0,18))+'</text><rect x="'+x1.toFixed(2)+'" y="'+(y+8)+'" width="'+Math.max(4,x2-x1).toFixed(2)+'" height="18" rx="4" fill="'+colors[index%colors.length]+'" opacity=".88"/><line x1="0" y1="'+(y+row)+'" x2="'+width+'" y2="'+(y+row)+'" stroke="#dedede"/>';});return svg+'</svg>';
-  }
-  function ganttPage(q,number,theme){var items=(q.items||[]).filter(QI.validGanttItem);if(!items.length)return'';return pageOpen(number,q,theme)+'<div class="pv-section pv-gantt-section"><div class="pv-section-title">工作计划甘特图</div>'+buildGanttSVG(items,QI.state.orientation==='landscape'?1000:680)+'</div>'+pageClose();}
 
-  function splitItems(q){
-    var portrait=QI.state.orientation==='portrait',preset=q.layoutPreset||'classic',base=portrait?{classic:20,editorial:17,studio:21,compact:30}[preset]:{classic:11,editorial:9,studio:12,compact:17}[preset],introPenalty=(q.client||q.contact?2:0)+(q.desc?Math.min(6,Math.ceil(q.desc.length/70)+1):0),tailPenalty=4+(q.notes?Math.min(7,Math.ceil(q.notes.length/65)+1):0),limit=Math.max(5,base-introPenalty),chunks=[],chunk=[],units=0;
-    (q.items||[]).forEach(function(item){var itemUnits=1+(item.type!=='group'&&item.note?1:0);if(chunk.length&&units+itemUnits>limit){if(chunk[chunk.length-1].type==='group'){var carry=chunk.pop();chunks.push(chunk);chunk=[carry];units=1;}else{chunks.push(chunk);chunk=[];units=0;}limit=base;}chunk.push(item);units+=itemUnits;});if(chunk.length||!chunks.length)chunks.push(chunk);
-    if(chunks.length&&chunks[chunks.length-1].length>Math.max(3,base-tailPenalty)){var last=chunks.pop(),cut=Math.max(1,last.length-tailPenalty);chunks.push(last.slice(0,cut),last.slice(cut));}
-    return chunks.filter(function(part){return part.length;});
-  }
-  function fullQuoteHTML(q,studio,theme){return '<div class="pv-pages">'+pageOpen(1,q,theme)+header(q,studio)+intro(q,studio)+quoteGrid(q.items,q,false)+totalsAndNotes(q)+pageClose()+ganttPage(q,2,theme)+'</div>';}
-  function paginatedQuoteHTML(q,studio,theme){var chunks=splitItems(q),html='<div class="pv-pages">',number=0;chunks.forEach(function(items,index){number++;html+=pageOpen(number,q,theme)+(index===0?header(q,studio)+intro(q,studio):'')+quoteGrid(items,q,index>0)+(index===chunks.length-1?totalsAndNotes(q):'')+pageClose();});var gantt=ganttPage(q,number+1,theme);return html+gantt+'</div>';}
+  QI.documentNotes=function(q,studio){
+    if(q.hidePrices&&q.notes&&q.notes.replace(/\s/g,'')===String(studio.notes||'').replace(/\s/g,''))return '';
+    return q.notes||'';
+  };
 
-  function nextFrame(){return new Promise(function(resolve){requestAnimationFrame(function(){requestAnimationFrame(resolve);});});}
-  function pageFit(page){var doc=page&&page.querySelector('.pv-document');if(!page||!doc)return{fits:true,ratio:1};var style=getComputedStyle(page),available=page.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-28,required=doc.scrollHeight;return{fits:required<=available,ratio:available/Math.max(required,1),available:available,required:required};}
-  function fitNearOverflowPages(){document.querySelectorAll('#preview-content .pv-page').forEach(function(page){var fit=pageFit(page);if(!fit.fits&&fit.ratio>=QI.CONFIG.fitThreshold){page.classList.add('fit-one');page.style.setProperty('--pv-fit-scale',Math.max(QI.CONFIG.fitThreshold,fit.ratio-.005).toFixed(4));page.dataset.fit='true';}});}
+  function totalsAndNotes(q,studio){
+    var html='';
+    if(!q.hidePrices){
+      var totals=QI.calcTotals(q),cur=QI.esc(q.currency||'¥');
+      html='<div class="pv-section pv-totals"><div class="pv-total-row"><span class="lbl">小计</span><span>'+cur+QI.money(totals.subtotal)+'</span></div>';
+      if(totals.discount)html+='<div class="pv-total-row"><span class="lbl">折扣 ('+q.discount+'%)</span><span>-'+cur+QI.money(totals.discount)+'</span></div>';
+      if(totals.tax)html+='<div class="pv-total-row"><span class="lbl">税费 ('+q.tax+'%)</span><span>'+cur+QI.money(totals.tax)+'</span></div>';
+      html+='<div class="pv-total-row grand"><span>合计</span><span>'+cur+QI.money(totals.total)+'</span></div></div>';
+    }
+    var notes=QI.documentNotes(q,studio);
+    if(notes)html+='<div class="pv-section"><div class="pv-section-title">备注</div><div class="pv-notes pv-flow-text">'+QI.esc(notes)+'</div></div>';
+    if(q.sealImg&&String(q.sealImg).indexOf('data:image/')===0){var size=Math.min(180,Math.max(70,parseInt(q.sealSize,10)||120));html+='<div class="pv-seal" style="height:'+(size+10)+'px"><img src="'+QI.esc(q.sealImg)+'" width="'+size+'" height="'+size+'" alt="工作室签章"></div>';}
+    return html;
+  }
+  function buildGanttSVG(items,width,min,max,offset){
+    var dayMs=86400000,days=(max-min)/dayMs+1,head=34,row=34,pad=176,height=head+items.length*row+10;
+    var colors=QI.PALETTES[QI.state.palette].colors;
+    function position(day){return pad+(day-min)/dayMs/days*(width-pad-24);}
+    var svg='<svg class="pv-gantt-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="工作计划甘特图"><rect width="'+width+'" height="'+height+'" fill="#f7f7f5"/>';
+    var date=new Date(min),lastX=-Infinity,endX=position(max);
+    while(date.getTime()<=max){
+      var x=position(date.getTime());
+      if(x-lastX>=34&&(x===pad||endX-x>=34)){
+        svg+=tick(date,x);lastX=x;
+      }
+      date.setUTCMonth(date.getUTCMonth()+1,1);
+    }
+    if(endX-lastX>=34)svg+=tick(new Date(max),endX);
+    function tick(date,x){
+      return '<text x="'+x+'" y="18" text-anchor="middle" fill="#666" font-size="10">'+(date.getUTCMonth()+1)+'/'+date.getUTCDate()+'</text><line x1="'+x+'" y1="'+head+'" x2="'+x+'" y2="'+height+'" stroke="#dedede"/>';
+    }
+    items.forEach(function(item,index){
+      var y=head+index*row,start=Date.parse(item.start),end=Math.max(start,Date.parse(item.end))+dayMs;
+      var name=Array.from(item.name||'-'),label=name.length>12?name.slice(0,11).join('')+'…':name.join('');
+      svg+='<text x="8" y="'+(y+21)+'" fill="#222" font-size="12">'+QI.esc(label)+'</text><rect x="'+position(start)+'" y="'+(y+8)+'" width="'+Math.max(4,position(end)-position(start))+'" height="18" rx="4" fill="'+colors[(offset+index)%colors.length]+'" opacity=".88"/><line x1="0" y1="'+(y+row)+'" x2="'+width+'" y2="'+(y+row)+'" stroke="#dedede"/>';
+    });
+    return svg+'</svg>';
+  }
+
+  QI.buildDocument=async function(q,container,orientation){
+    var studio=QI.getStudioForQuote(q),theme=themeFor(q),columns=quoteColumns(q);
+    var wrapper=document.createElement('div'),source=document.createElement('div'),page,doc,grid,gridPages=0,contentHeight;
+    wrapper.className='pv-pages';wrapper.style.zoom=1;
+    container.replaceChildren(wrapper);
+
+    function newPage(){
+      wrapper.insertAdjacentHTML('beforeend',pageOpen(wrapper.childElementCount+1,q,theme,orientation)+pageClose());
+      page=wrapper.lastElementChild;doc=page.firstElementChild;grid=null;
+      contentHeight=page.querySelector('.pv-footer').offsetTop-doc.offsetTop-8;
+    }
+    function gridForPage(){
+      if(!grid){
+        var title=q.hidePrices?'工作记录':'报价明细';
+        doc.insertAdjacentHTML('beforeend','<div class="pv-section pv-quote-page"><div class="pv-section-title">'+title+(gridPages?'（续）':'')+'</div><div class="pv-quote-grid">'+quoteRow(columns)+'</div></div>');
+        grid=doc.lastElementChild.lastElementChild;gridPages++;
+      }
+      return grid;
+    }
+    function fits(){return doc.offsetHeight<=contentHeight;}
+    function appendBlock(block,inGrid){
+      var target=inGrid?gridForPage():doc;
+      target.appendChild(block);
+      if(fits())return;
+      block.remove();
+      if(inGrid&&target.childElementCount===1){
+        target.parentElement.remove();grid=null;gridPages--;
+      }
+      if(doc.childElementCount)newPage();
+      target=inGrid?gridForPage():doc;
+      target.appendChild(block);
+      if(fits())return;
+      var field=block.querySelector('.pv-flow-text');
+      if(!field)return;
+      var text=Array.from(field.textContent);
+      while(!fits()&&text.length>1){
+        var low=1,high=text.length-1;
+        while(low<high){
+          var middle=Math.ceil((low+high)/2);
+          field.textContent=text.slice(0,middle).join('');
+          if(fits())low=middle;else high=middle-1;
+        }
+        field.textContent=text.splice(0,low).join('');
+        var rest=block.cloneNode(true);
+        if(rest.classList.contains('pv-entry')){
+          rest.querySelector('.pv-grid-group')?.remove();
+          rest.querySelectorAll('.pv-grid-row>div:not(.pv-flow-text)').forEach(function(cell){cell.textContent='';});
+        }
+        block=rest;field=block.querySelector('.pv-flow-text');field.textContent=text.join('');
+        newPage();
+        (inGrid?gridForPage():doc).appendChild(block);
+      }
+    }
+
+    var items=q.items||[],entries='',group='';
+    items.forEach(function(item){
+      if(item.type==='group'){
+        if(group)entries+='<div class="pv-entry">'+group+'</div>';
+        group=quoteRow(columns,item);
+        return;
+      }
+      entries+='<div class="pv-entry">'+group+quoteRow(columns,item)+'</div>';
+      group='';
+      if(item.note)entries+='<div class="pv-grid-row pv-grid-note"><div class="pv-flow-text">'+QI.esc(item.note)+'</div></div>';
+    });
+    if(group)entries+='<div class="pv-entry">'+group+'</div>';
+    newPage();
+    // Load the document's actual font subsets before measuring wrapped text.
+    source.innerHTML=header(q,studio)+intro(q,studio)+'<div class="pv-section pv-quote-page"><div class="pv-quote-grid">'+quoteRow(columns)+entries+'</div></div>'+totalsAndNotes(q,studio);
+    doc.appendChild(source);
+    await document.fonts.ready;
+    if(wrapper.parentNode!==container)return null;
+    source.remove();
+    Array.from(source.children).forEach(function(block){
+      if(block.classList.contains('pv-quote-page')){
+        gridForPage();
+        Array.from(block.firstElementChild.children).slice(1).forEach(function(entry){appendBlock(entry,true);});
+      }else appendBlock(block,false);
+    });
+    var ganttItems=items.filter(QI.validGanttItem);
+    if(ganttItems.length){
+      var dates=ganttItems.flatMap(function(item){return[Date.parse(item.start),Date.parse(item.end)];});
+      var min=Math.min.apply(null,dates),max=Math.max.apply(null,dates);
+      for(var index=0;index<ganttItems.length;){
+        newPage();
+        var width=doc.clientWidth;
+        doc.innerHTML='<div class="pv-section pv-gantt-section"><div class="pv-section-title">工作计划甘特图'+(index?'（续）':'')+'</div></div>';
+        var rows=Math.max(1,Math.floor((contentHeight-doc.offsetHeight-44)/34));
+        doc.firstElementChild.insertAdjacentHTML('beforeend',buildGanttSVG(ganttItems.slice(index,index+rows),width,min,max,index));
+        index+=rows;
+      }
+    }
+    return wrapper;
+  };
 
   QI.renderPreview=async function(){
-    var q=QI.captureCurrentForm()||QI.getCurrentQuote(),container=document.getElementById('preview-content');if(!q){container.innerHTML='<p class="empty-state">请先创建一份报价单。</p>';return;}
-    var studio=QI.getStudioForQuote(q),theme=themeFor(q);container.innerHTML=fullQuoteHTML(q,studio,theme);await document.fonts.ready;await nextFrame();var first=container.querySelector('.pv-page'),fit=pageFit(first);
-    if(!fit.fits&&fit.ratio>=QI.CONFIG.fitThreshold){first.classList.add('fit-one');first.style.setProperty('--pv-fit-scale',Math.max(QI.CONFIG.fitThreshold,fit.ratio-.005).toFixed(4));first.dataset.fit='true';}
-    else if(!fit.fits){container.innerHTML=paginatedQuoteHTML(q,studio,theme);await nextFrame();fitNearOverflowPages();}
-    var pages=container.querySelectorAll('.pv-page');container.dataset.pages=String(pages.length);var count=document.getElementById('preview-page-count');if(count)count.textContent=pages.length+' 页';QI.applyPreviewZoom();
+    var q=QI.captureCurrentForm()||QI.getCurrentQuote(),container=document.getElementById('preview-content');
+    if(!q){container.innerHTML='<p class="empty-state">请先创建一份报价单。</p>';delete container.dataset.pages;return;}
+    var wrapper=await QI.buildDocument(q,container,QI.state.orientation);
+    if(!wrapper)return;
+    container.dataset.pages=String(wrapper.childElementCount);
+    var count=document.getElementById('preview-page-count');
+    if(count)count.textContent=wrapper.childElementCount+' 页';
+    QI.applyPreviewZoom();
   };
 
   QI.applyPreviewZoom=function(){

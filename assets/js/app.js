@@ -15,6 +15,12 @@
   }
 
   function bindEditor(){
+    on('f-hide-prices','change',function(event){
+      var q=QI.getCurrentQuote();if(!q)return;
+      q.hidePrices=event.target.checked;
+      QI.renderPricing();QI.scheduleAutosave();schedulePreview();
+    });
+    on('btn-clear-prices','click',QI.clearPrices);
     document.querySelectorAll('.tab').forEach(function(tab){tab.addEventListener('click',function(){QI.switchTab(tab.dataset.tab);});});
     ['title','number','client','contact','date','expiry','desc','tax','discount','currency','notes','studio'].forEach(function(key){var el=byId('f-'+key);if(!el)return;el.addEventListener('input',function(){QI.captureCurrentForm();if(key==='title'){var title=el.value||'未命名报价';byId('quote-title-display').textContent=title;byId('mobile-title').textContent=title;}if(key==='tax'||key==='discount'||key==='currency'){QI.renderItems();QI.renderSummary();}QI.scheduleAutosave();schedulePreview();});});
     ['label','name','email','phone','web','addr','notes'].forEach(function(key){var field=byId('s-'+key);if(!field)return;field.addEventListener('input',function(){QI.captureStudioForm();QI.renderStudioOptions();QI.scheduleAutosave();schedulePreview();});});
@@ -28,8 +34,9 @@
   }
 
   async function init(){
-    QI.loadState();QI.initPreviewResize();bindActions();bindEditor();bindLifecycle();
+    QI.loadState();QI.initPreviewResize();
     if(QI.checkSharedView()){QI.refreshIcons();return;}
+    bindActions();bindEditor();bindLifecycle();
     if(QI.state.quotes.length){QI.state.currentId=QI.state.quotes[0].id;QI.fillForm(QI.state.quotes[0]);QI.renderWorkspace();QI.setSaveStatus('saved');}else QI.newQuote();
     QI.renderStudioOptions();QI.refreshIcons();
   }

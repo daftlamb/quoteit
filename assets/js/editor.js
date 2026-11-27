@@ -27,12 +27,15 @@
 
   QI.loadQuote=function(id){
     if(QI.state.currentId===id){QI.closeSidebar();return;}
-    QI.flushAutosave();var quote=QI.state.quotes.find(function(q){return q.id===id;});if(!quote)return;QI.state.currentId=id;QI.fillForm(quote);QI.renderWorkspace();QI.showEditor();
+    QI.flushAutosave();var quote=QI.state.quotes.find(function(q){return q.id===id;});if(!quote)return;
+    QI.state.currentId=id;QI.fillForm(quote);QI.renderWorkspace(true);QI.showEditor();
   };
   QI.fillForm=function(q){
     ['title','number','client','contact','date','expiry','desc','notes'].forEach(function(key){var el=document.getElementById('f-'+key);if(el)el.value=q[key]||'';});
     document.getElementById('f-tax').value=q.tax==null?3:q.tax;document.getElementById('f-discount').value=q.discount||0;document.getElementById('f-currency').value=q.currency||'¥';
     document.getElementById('quote-title-display').textContent=q.title||'未命名报价';document.getElementById('mobile-title').textContent=q.title||'未命名报价';QI.renderStudioOptions();document.getElementById('f-studio').value=q.studioProfileId||QI.state.activeStudioId;
+    document.getElementById('share-bar').hidden=true;
+    QI.renderPricing();
   };
   QI.captureCurrentForm=function(){
     var q=QI.getCurrentQuote();if(!q||QI.state.sharedMode)return q;
@@ -42,9 +45,30 @@
   QI.clearForm=function(){
     ['title','number','client','contact','date','expiry','desc','notes'].forEach(function(key){var el=document.getElementById('f-'+key);if(el)el.value='';});
     document.getElementById('items-body').innerHTML='';document.getElementById('summary').innerHTML='';document.getElementById('quote-title-display').textContent='暂无报价单';document.getElementById('mobile-title').textContent='Quote It';
+    QI.renderPricing();
   };
   QI.saveQuote=function(){QI.flushAutosave({manual:true});QI.renderSidebar();QI.showToast('报价单已保存');};
-  QI.renderWorkspace=function(){QI.renderSidebar();QI.renderStudioOptions();QI.renderItems();QI.renderSummary();QI.renderGantt();if(QI.state.previewOpen)QI.renderPreview();QI.refreshIcons();};
+  QI.renderWorkspace=function(keepSidebarRows){if(keepSidebarRows)QI.updateSidebarQuotes();else QI.renderSidebar();QI.renderStudioOptions();QI.renderItems();QI.renderSummary();QI.renderGantt();if(QI.state.previewOpen){QI.renderPreviewToolbar();QI.renderPreview();}QI.refreshIcons();};
+
+  QI.renderPricing=function(){
+    var q=QI.getCurrentQuote(),toggle=document.getElementById('f-hide-prices');
+    toggle.checked=!!(q&&q.hidePrices);
+    toggle.disabled=!q;
+    document.getElementById('btn-clear-prices').disabled=!q;
+    document.getElementById('share-bar').hidden=true;
+  };
+  QI.clearPrices=function(){
+    var q=QI.getCurrentQuote();if(!q)return;
+    QI.showConfirm('清除金额','清除当前文件的单价、折扣和税率，并隐藏金额。项目、数量、日期和备注会保留。',function(){
+      q.items.forEach(function(item){if(item.type!=='group')item.price=0;});
+      q.tax=0;q.discount=0;q.hidePrices=true;
+      document.getElementById('f-tax').value=0;
+      document.getElementById('f-discount').value=0;
+      QI.renderPricing();QI.renderItems();QI.renderSummary();
+      QI.flushAutosave({manual:true});
+      if(QI.state.previewOpen)QI.renderPreview();
+    });
+  };
 
   QI.addItem=function(){var q=QI.getCurrentQuote();if(!q)return;q.items.push({type:'item',name:'',cat:QI.CATS[0],qty:1,price:0,start:'',end:'',note:''});QI.renderItems();QI.renderSummary();QI.renderGantt();QI.scheduleAutosave();};
   QI.addGroup=function(){var q=QI.getCurrentQuote();if(!q)return;q.items.push({type:'group',name:'分组标题'});QI.renderItems();QI.scheduleAutosave();};

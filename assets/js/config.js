@@ -7,7 +7,6 @@
     storageVersion:3,
     autosaveDelay:450,
     shareTimeout:9000,
-    fitThreshold:.9,
     keys:{
       quotes:'qi-quotes',folders:'qi-folders',studios:'qi-studios',activeStudio:'qi-active-studio',
       legacySettings:'qi-settings',columns:'qi-col-vis',palette:'qi-palette',orientation:'qi-orientation',shortLinks:'qi-short-links'

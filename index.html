@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;family=Outfit:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles/app.css">
-  <link rel="stylesheet" href="assets/styles/document.css">
+  <link rel="stylesheet" href="assets/styles/document.css?v=20261127">
   <link rel="stylesheet" href="assets/styles/responsive.css">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js"></script>
@@ -96,6 +96,10 @@
           </div>
           <div class="card">
             <div class="card-title">费用设置</div>
+            <div class="btn-row pricing-actions">
+              <label for="f-hide-prices"><input type="checkbox" id="f-hide-prices"> 隐藏金额</label>
+              <button class="btn btn-ghost" type="button" id="btn-clear-prices"><i data-lucide="eraser"></i> 清除金额</button>
+            </div>
             <div class="form-grid cols3">
               <div class="form-group"><label for="f-tax">税率</label><select id="f-tax"><option value="0">不含税</option><option value="1">1%</option><option value="3">3%</option><option value="6">6%</option><option value="9">9%</option><option value="13">13%</option></select></div>
               <div class="form-group"><label for="f-discount">折扣 (%)</label><input id="f-discount" type="number" min="0" max="100" value="0"></div>
@@ -173,12 +177,12 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="assets/js/config.js"></script>
+  <script defer src="assets/js/config.js?v=20261127"></script>
   <script defer src="assets/js/state.js"></script>
-  <script defer src="assets/js/ui.js"></script>
-  <script defer src="assets/js/editor.js"></script>
-  <script defer src="assets/js/preview.js"></script>
-  <script defer src="assets/js/transfer.js"></script>
-  <script defer src="assets/js/app.js"></script>
+  <script defer src="assets/js/ui.js?v=20261127"></script>
+  <script defer src="assets/js/editor.js?v=20261127"></script>
+  <script defer src="assets/js/preview.js?v=20261127"></script>
+  <script defer src="assets/js/transfer.js?v=20261127"></script>
+  <script defer src="assets/js/app.js?v=20261127"></script>
 </body>
 </html>

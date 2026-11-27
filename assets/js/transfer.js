@@ -3,28 +3,52 @@
 
   var QI=window.QI;
   function safeName(q,extension){var name=(q.title||'报价单').replace(/[\\/:*?"<>|]/g,'-').trim()||'报价单';return name+'-'+(q.date||QI.localDate())+'.'+extension;}
-  async function preparePreview(){
-    var wasOpen=QI.state.previewOpen,panel=document.getElementById('preview-panel');if(!wasOpen){QI.state.previewOpen=true;panel.classList.add('open');document.getElementById('preview-resize').style.display='block';QI.renderPreviewToolbar();}await QI.renderPreview();return function(){if(!wasOpen){QI.state.previewOpen=false;panel.classList.remove('open');document.getElementById('preview-resize').style.display='none';}};
-  }
-  async function capturePages(scale){
-    var wrapper=document.querySelector('#preview-content .pv-pages'),pages=Array.from(document.querySelectorAll('#preview-content .pv-page'));if(!pages.length)throw new Error('没有可导出的预览页面');var results=[],previousZoom=wrapper.style.zoom;wrapper.style.zoom=1;await new Promise(function(resolve){requestAnimationFrame(function(){requestAnimationFrame(resolve);});});
-    try{for(var index=0;index<pages.length;index++){QI.showToast('正在生成第 '+(index+1)+' / '+pages.length+' 页');results.push(await window.html2canvas(pages[index],{scale:scale||2,useCORS:true,backgroundColor:'#ffffff',logging:false,imageTimeout:12000}));}return results;}finally{wrapper.style.zoom=previousZoom;QI.applyPreviewZoom();}
-  }
-
-  QI.exportPDF=async function(){
-    var q=QI.getCurrentQuote();if(!q){QI.showAlert('无法导出','请先创建一份报价单。');return;}if(!window.jspdf||!window.jspdf.jsPDF){QI.showAlert('PDF 组件未加载','请检查网络后刷新页面再试。');return;}
-    var button=document.getElementById('btn-export-pdf'),restore=null;button.disabled=true;button.innerHTML='<i data-lucide="loader-circle"></i> 生成中';QI.refreshIcons();
+  async function capturePages(q,orientation,scale){
+    if(!window.html2canvas)throw new Error('图片组件未加载，请刷新页面后重试。');
+    var container=document.createElement('div');
+    container.className='pv-export';
+    container.setAttribute('aria-hidden','true');
+    document.body.appendChild(container);
     try{
-      QI.flushAutosave();restore=await preparePreview();var canvases=await capturePages(2.2),landscape=QI.state.orientation==='landscape',width=landscape?297:210,height=landscape?210:297,PDF=window.jspdf.jsPDF,pdf=new PDF({orientation:landscape?'landscape':'portrait',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true});
-      canvases.forEach(function(canvas,index){if(index)pdf.addPage('a4',landscape?'landscape':'portrait');pdf.addImage(canvas.toDataURL('image/jpeg',.94),'JPEG',0,0,width,height,undefined,'FAST');});pdf.setProperties({title:q.title||'报价单',subject:'Quote It 报价单',author:(QI.getStudioForQuote(q)||{}).name||'Quote It',creator:'Quote It'});pdf.save(safeName(q,'pdf'));QI.showToast('PDF 已下载');
-    }catch(error){console.error(error);QI.showAlert('PDF 导出失败',error&&error.message||'生成文件时发生错误，请稍后重试。');}
-    finally{if(restore)restore();button.disabled=false;button.innerHTML='<i data-lucide="file-down"></i> 下载 PDF';QI.refreshIcons();}
-  };
+      var wrapper=await QI.buildDocument(q,container,orientation),pages=Array.from(wrapper.children),results=[];
+      for(var index=0;index<pages.length;index++){
+        QI.showToast('正在生成第 '+(index+1)+' / '+pages.length+' 页');
+        results.push(await window.html2canvas(pages[index],{scale:scale,useCORS:true,backgroundColor:'#ffffff',logging:false,imageTimeout:12000}));
+      }
+      return results;
+    }finally{container.remove();}
+  }
 
-  QI.exportPNG=async function(){
-    var q=QI.getCurrentQuote();if(!q){QI.showAlert('无法导出','请先创建一份报价单。');return;}var restore=null;
-    try{QI.flushAutosave();restore=await preparePreview();var canvases=await capturePages(2),gap=32,width=Math.max.apply(null,canvases.map(function(canvas){return canvas.width;})),height=canvases.reduce(function(sum,canvas){return sum+canvas.height;},0)+gap*(canvases.length-1),output=document.createElement('canvas');output.width=width;output.height=height;var ctx=output.getContext('2d');ctx.fillStyle='#e8e6e0';ctx.fillRect(0,0,width,height);var y=0;canvases.forEach(function(canvas){ctx.drawImage(canvas,(width-canvas.width)/2,y);y+=canvas.height+gap;});var link=document.createElement('a');link.download=safeName(q,'png');link.href=output.toDataURL('image/png');link.click();QI.showToast('PNG 已下载');}catch(error){QI.showAlert('PNG 导出失败',error&&error.message||'生成图片时发生错误。');}finally{if(restore)restore();}
-  };
+  async function exportDocument(format){
+    var q=QI.captureCurrentForm();
+    if(!q){QI.showAlert('无法导出','请先创建一份报价单。');return;}
+    if(format==='pdf'&&!window.jspdf?.jsPDF){QI.showAlert('PDF 组件未加载','请检查网络后刷新页面再试。');return;}
+    var pdfButton=document.getElementById('btn-export-pdf'),pngButton=document.getElementById('btn-export-png');
+    var orientation=QI.state.orientation,name=safeName(q,format),studio=QI.getStudioForQuote(q);
+    pdfButton.disabled=pngButton.disabled=true;
+    try{
+      var canvases=await capturePages(QI.clone(q),orientation,format==='pdf'?2.2:2);
+      if(format==='pdf'){
+        var landscape=orientation==='landscape',pdf=new window.jspdf.jsPDF({orientation:orientation,unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true});
+        canvases.forEach(function(canvas,index){if(index)pdf.addPage('a4',orientation);pdf.addImage(canvas.toDataURL('image/jpeg',.94),'JPEG',0,0,landscape?297:210,landscape?210:297,undefined,'FAST');});
+        pdf.setProperties({title:q.title||'报价单',subject:q.hidePrices?'工作记录':'报价单',author:studio.name||'Quote It',creator:'Quote It'});
+        pdf.save(name);
+      }else{
+        var gap=32,width=canvases[0].width;
+        var height=canvases.reduce(function(sum,canvas){return sum+canvas.height;},0)+gap*(canvases.length-1);
+        var output=document.createElement('canvas');output.width=width;output.height=height;
+        var ctx=output.getContext('2d');ctx.fillStyle='#e8e6e0';ctx.fillRect(0,0,width,height);
+        var y=0;canvases.forEach(function(canvas){ctx.drawImage(canvas,0,y);y+=canvas.height+gap;});
+        var link=document.createElement('a');link.download=name;link.href=output.toDataURL('image/png');
+        if(link.href==='data:,')throw new Error('页面太多，超出单张 PNG 的尺寸限制。请导出 PDF。');
+        link.click();
+      }
+      QI.showToast(format.toUpperCase()+' 已下载');
+    }catch(error){QI.showAlert('导出失败',error.message);}
+    finally{pdfButton.disabled=pngButton.disabled=false;}
+  }
+  QI.exportPDF=function(){return exportDocument('pdf');};
+  QI.exportPNG=function(){return exportDocument('png');};
 
   QI.uploadSeal=function(){
     var input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.addEventListener('change',function(event){var file=event.target.files[0];if(!file)return;if(file.size>8*1024*1024){QI.showAlert('图片过大','请选择小于 8 MB 的签章图片。');return;}var reader=new FileReader();reader.onload=function(loadEvent){var image=new Image();image.onload=function(){var max=900,ratio=Math.min(1,max/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.round(image.width*ratio);canvas.height=Math.round(image.height*ratio);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);var q=QI.getCurrentQuote();if(!q)return;q.sealImg=canvas.toDataURL('image/png');q.sealSize=q.sealSize||120;QI.scheduleAutosave();if(QI.state.previewOpen){QI.renderPreviewToolbar();QI.renderPreview();}QI.showToast('签章已加入报价单');};image.src=loadEvent.target.result;};reader.readAsDataURL(file);});input.click();
@@ -80,8 +104,22 @@
   function setShareBar(url,state){var bar=document.getElementById('share-bar');bar.hidden=false;document.getElementById('share-url-text').textContent=url;document.getElementById('share-state').textContent=state;}
   async function copyText(text){if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(text);var area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();}
   QI.createShareLink=async function(){
-    QI.flushAutosave();var q=QI.getCurrentQuote();if(!q)return;var copy=QI.clone(q),sealRemoved=!!copy.sealImg;delete copy.sealImg;delete copy.sealSize;var payload={format:'quoteit-share',version:3,quote:copy,studio:QI.clone(QI.getStudioForQuote(q))},longUrl=location.href.split('#')[0]+shareHash(payload),cached=QI.getCachedShortLink(longUrl);setShareBar('',cached?'正在读取短链':'正在生成短链');
-    try{var url=cached||await shortenUrl(longUrl);if(!cached)QI.cacheShortLink(longUrl,url);setShareBar(url,sealRemoved?'短链已就绪，签章未包含':'短链已就绪');await copyText(url);QI.showToast('短链已复制');}catch(error){setShareBar(longUrl,'短链暂不可用，已使用原链接');await copyText(longUrl);QI.showToast('原始分享链接已复制');}
+    QI.flushAutosave();
+    var q=QI.getCurrentQuote();if(!q)return;
+    var copy=QI.clone(q),studio=QI.clone(QI.getStudioForQuote(q)),sealRemoved=!!copy.sealImg;
+    delete copy.sealImg;delete copy.sealSize;
+    if(copy.hidePrices){
+      copy.notes=QI.documentNotes(copy,studio);
+      delete studio.notes;
+      delete copy.studioSnapshot;
+      delete copy.tax;delete copy.discount;delete copy.currency;delete copy.expiry;
+      (copy.items||[]).forEach(function(item){delete item.price;});
+    }
+    var payload={format:'quoteit-share',version:3,quote:copy,studio:studio},longUrl=location.href.split('#')[0]+shareHash(payload),cached=QI.getCachedShortLink(longUrl);
+    setShareBar('',cached?'正在读取短链':'正在生成短链');
+    function isCurrent(){return q===QI.getCurrentQuote()&&!!q.hidePrices===!!copy.hidePrices&&!document.getElementById('share-bar').hidden;}
+    try{var url=cached||await shortenUrl(longUrl);if(!isCurrent())return;if(!cached)QI.cacheShortLink(longUrl,url);setShareBar(url,sealRemoved?'短链已就绪，签章未包含':'短链已就绪');await copyText(url);QI.showToast('短链已复制');}
+    catch(error){if(!isCurrent())return;setShareBar(longUrl,'短链暂不可用，已使用原链接');await copyText(longUrl);QI.showToast('原始分享链接已复制');}
   };
   QI.copyDisplayedShareLink=async function(){var url=document.getElementById('share-url-text').textContent;if(!url)return;try{await copyText(url);QI.showToast('链接已复制');}catch(error){QI.showAlert('复制失败','请手动选择并复制链接。');}};
   QI.checkSharedView=function(){
