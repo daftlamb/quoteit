@@ -167,6 +167,7 @@
     if(vis.end)row+='<th style="width:12%">结束</th>';
     head.innerHTML=row+'<th style="width:64px"></th></tr>';
     body.innerHTML='';footer.innerHTML='';
+    body.classList.toggle('has-item-thumbnails',!!q&&q.items.some(function(item){return item.type!=='group'&&QI.isThumbnail(item.thumbnail);}));
     document.getElementById('btn-group-category').disabled=!q||!q.items.some(function(item){return item.type!=='group';});
     if(!q)return;
     var columnCount=head.rows[0].cells.length;
@@ -184,8 +185,8 @@
         var categories=item.cat&&!QI.CATS.includes(item.cat)?QI.CATS.concat(item.cat):QI.CATS;
         var subtotal=(parseFloat(item.qty)||0)*(parseFloat(item.price)||0),catOptions=categories.map(function(cat){return '<option'+(cat===item.cat?' selected':'')+'>'+QI.esc(cat)+'</option>';}).join('');
         var hasThumb=QI.isThumbnail(item.thumbnail),thumbLabel=hasThumb?'替换缩略图':'上传缩略图';
-        var thumb=hasThumb?'<img src="'+QI.esc(item.thumbnail)+'" width="28" height="24" alt="">':'<i data-lucide="image-plus"></i>';
-        var html='<td><span class="drag-handle" draggable="true" data-idx="'+index+'" aria-label="拖动条目">⠿</span></td><td><div class="item-name-cell"><input data-field="name" value="'+QI.esc(item.name)+'" placeholder="项目名称"><div class="item-thumb-tools"><button class="item-note-btn item-thumb-btn" type="button" title="'+thumbLabel+'" aria-label="'+thumbLabel+'">'+thumb+'</button>';
+        var thumb=hasThumb?'<img src="'+QI.esc(item.thumbnail)+'" alt="">':'<i data-lucide="image-plus"></i>';
+        var html='<td><span class="drag-handle" draggable="true" data-idx="'+index+'" aria-label="拖动条目">⠿</span></td><td><div class="item-name-cell"><input data-field="name" value="'+QI.esc(item.name)+'" placeholder="项目名称"><div class="item-thumb-tools"><button class="item-note-btn item-thumb-btn'+(hasThumb?' has-image':'')+'" type="button" title="'+thumbLabel+'" aria-label="'+thumbLabel+'">'+thumb+'</button>';
         if(hasThumb)html+='<button class="item-del-btn item-thumb-remove" type="button" title="移除缩略图" aria-label="移除缩略图"><i data-lucide="x"></i></button>';
         html+='</div></div></td>';
         if(vis.cat)html+='<td><select data-field="cat">'+catOptions+'</select></td>';if(vis.qty)html+='<td><input data-field="qty" type="number" value="'+(item.qty==null?1:item.qty)+'" min="0" inputmode="decimal" style="text-align:right"></td>';if(vis.price)html+='<td><input data-field="price" type="number" value="'+(item.price||0)+'" min="0" inputmode="decimal" style="text-align:right"></td>';

@@ -47,7 +47,7 @@
   }
   function quoteColumns(q){
     var vis=QI.state.colVis,columns=[{label:'项目',weight:2,value:function(item){return item.name||'-';}}];
-    if(q.items.some(function(item){return item.type!=='group'&&QI.isThumbnail(item.thumbnail);}))columns.push({label:'缩略图',weight:1,thumbnail:true});
+    if(q.items.some(function(item){return item.type!=='group'&&QI.isThumbnail(item.thumbnail);}))columns.push({label:'缩略图',weight:1.5,thumbnail:true});
     if(vis.cat)columns.push({label:'类别',weight:1,value:function(item){return item.cat||'';}});
     if(vis.qty)columns.push({label:'数量',quantity:true,weight:.65,right:true,value:function(item){return parseFloat(item.qty)||0;}});
     if(q.hidePrices){
@@ -64,14 +64,15 @@
     if(item&&item.type==='group')return '<div class="pv-grid-row pv-grid-group"><div>'+QI.esc(item.name||'分组')+'</div></div>';
     var total=columns.reduce(function(sum,column){return sum+column.weight;},0);
     var isQuantityTotal=item&&item.type==='quantity-total';
-    var rowClass=isQuantityTotal?' pv-grid-quantity-total':item?'':' pv-grid-head';
+    var hasThumbnail=item&&!isQuantityTotal&&QI.isThumbnail(item.thumbnail);
+    var rowClass=isQuantityTotal?' pv-grid-quantity-total':!item?' pv-grid-head':hasThumbnail?' pv-grid-with-thumbnail':'';
     return '<div class="pv-grid-row'+rowClass+'">'+columns.map(function(column,index){
       var value='',html,cellClass=column.right?'r':index===0&&item&&!isQuantityTotal?'pv-flow-text':'';
       if(isQuantityTotal)value=index===0?'数量总计':column.quantity?QI.formatQuantity(item.qty):'';
       else if(!item)value=column.label;
       else if(!column.thumbnail)value=column.value(item);
       if(column.thumbnail)cellClass='pv-thumb-cell';
-      html=item&&!isQuantityTotal&&column.thumbnail&&QI.isThumbnail(item.thumbnail)?'<img src="'+QI.esc(item.thumbnail)+'" width="64" height="42" alt="项目缩略图">':QI.esc(value);
+      html=column.thumbnail&&hasThumbnail?'<div class="pv-thumb-frame"><img src="'+QI.esc(item.thumbnail)+'" alt="项目缩略图"></div>':QI.esc(value);
       return '<div class="'+cellClass+'" style="flex-basis:'+(column.weight/total*100)+'%">'+html+'</div>';
     }).join('')+'</div>';
   }

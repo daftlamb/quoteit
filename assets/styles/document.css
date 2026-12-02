@@ -39,4 +39,4 @@
   #preview-content .pv-page{box-shadow:none!important;margin:0!important;break-after:page;page-break-after:always}
   #preview-content .pv-page:last-child{break-after:auto;page-break-after:auto}
 }
-.pv-thumb-cell{text-align:center}.pv-thumb-cell img{display:block;width:64px;max-width:100%;height:42px;margin:auto;object-fit:contain}
+.pv-grid-with-thumbnail>div{align-content:center}.pv-thumb-cell{text-align:center}.pv-thumb-frame{display:flex;align-items:center;justify-content:center;width:128px;max-width:100%;height:82px;margin:auto}.pv-thumb-frame img{display:block;max-width:100%;max-height:82px}
