@@ -70,7 +70,7 @@
     });
   };
 
-  QI.addItem=function(){var q=QI.getCurrentQuote();if(!q)return;q.items.push({type:'item',name:'',cat:QI.CATS[0],qty:1,price:0,start:'',end:'',note:''});QI.renderItems();QI.renderSummary();QI.renderGantt();QI.scheduleAutosave();};
+  QI.addItem=function(){var q=QI.getCurrentQuote();if(!q)return;q.items.push({type:'item',name:'',cat:QI.CATS[0],qty:1,price:0,start:'',end:'',note:''});QI.renderItems();QI.renderSummary();QI.renderGantt();if(QI.state.previewOpen)QI.renderPreview();QI.scheduleAutosave();};
   QI.addGroup=function(){var q=QI.getCurrentQuote();if(!q)return;q.items.push({type:'group',name:'分组标题'});QI.renderItems();QI.scheduleAutosave();};
   QI.removeItem=function(index){var q=QI.getCurrentQuote();if(!q)return;q.items.splice(index,1);QI.renderItems();QI.renderSummary();QI.renderGantt();if(QI.state.previewOpen)QI.renderPreview();QI.scheduleAutosave();};
   QI.updateItem=function(index,key,value){
@@ -79,23 +79,63 @@
   };
 
   QI.renderColumnChips=function(){
-    var container=document.getElementById('col-chips');container.innerHTML='<span class="col-chip-label">显示列：</span>';
-    QI.COLUMNS.forEach(function(col){var button=document.createElement('button');button.type='button';button.className='col-chip'+(QI.state.colVis[col.key]?' active':'');button.textContent=col.label;button.addEventListener('click',function(){QI.state.colVis[col.key]=!QI.state.colVis[col.key];QI.renderItems();if(QI.state.previewOpen)QI.renderPreview();QI.scheduleAutosave();});container.appendChild(button);});
+    var container=document.getElementById('col-chips'),q=QI.getCurrentQuote(),vis=QI.state.colVis;
+    container.innerHTML='<span class="col-chip-label">显示列：</span>';
+    var columns=[...QI.COLUMNS.slice(0,3),{key:'subtotal',label:'小计'},...QI.COLUMNS.slice(3)];
+    columns.forEach(function(col,index){
+      var isSubtotal=col.key==='subtotal';
+      var enabled=isSubtotal?!!q&&q.showSubtotal!==false:!!vis[col.key];
+      var button=document.createElement('button');
+      button.type='button';
+      button.className='col-chip'+(enabled?' active':'');
+      button.textContent=col.label;
+      button.setAttribute('aria-pressed',String(enabled));
+      button.disabled=isSubtotal&&!q;
+      button.addEventListener('click',function(){
+        if(isSubtotal){
+          q.showSubtotal=!enabled;
+          document.getElementById('share-bar').hidden=true;
+        }else vis[col.key]=!enabled;
+        QI.renderItems();
+        container.children[index+1].focus();
+        if(isSubtotal)QI.renderSummary();
+        if(QI.state.previewOpen)QI.renderPreview();
+        QI.scheduleAutosave();
+      });
+      container.appendChild(button);
+    });
   };
 
   QI.renderItems=function(){
     QI.renderColumnChips();var q=QI.getCurrentQuote(),vis=QI.state.colVis,head=document.getElementById('items-thead'),body=document.getElementById('items-body');
-    var row='<tr><th style="width:28px"></th><th>项目名称</th>';if(vis.cat)row+='<th style="width:12%">类别</th>';if(vis.qty)row+='<th class="r" style="width:7%">数量</th>';if(vis.price)row+='<th class="r" style="width:11%">单价</th>';row+='<th class="r" style="width:11%">小计</th>';if(vis.start)row+='<th style="width:12%">开始</th>';if(vis.end)row+='<th style="width:12%">结束</th>';row+='<th style="width:64px"></th></tr>';head.innerHTML=row;body.innerHTML='';if(!q)return;
+    var showSubtotal=!!q&&q.showSubtotal!==false,footer=document.getElementById('items-total');
+    var row='<tr><th style="width:28px"></th><th>项目名称</th>';
+    if(vis.cat)row+='<th style="width:12%">类别</th>';
+    if(vis.qty)row+='<th class="r" style="width:7%">数量</th>';
+    if(vis.price)row+='<th class="r" style="width:11%">单价</th>';
+    if(showSubtotal)row+='<th class="r" style="width:11%">小计</th>';
+    if(vis.start)row+='<th style="width:12%">开始</th>';
+    if(vis.end)row+='<th style="width:12%">结束</th>';
+    head.innerHTML=row+'<th style="width:64px"></th></tr>';
+    body.innerHTML='';footer.innerHTML='';
+    if(!q)return;
+    var columnCount=head.rows[0].cells.length;
+    if(vis.qty){
+      var beforeQuantity=vis.cat?3:2;
+      var afterQuantity=columnCount-beforeQuantity-1;
+      footer.innerHTML='<tr><th scope="row" colspan="'+beforeQuantity+'">数量总计</th><td id="items-quantity-total" class="td-total">'+QI.formatQuantity(QI.calcTotals(q).quantity)+'</td><td colspan="'+afterQuantity+'"></td></tr>';
+    }
     q.items.forEach(function(item,index){
       var tr=document.createElement('tr');tr.dataset.idx=index;
       if(item.type==='group'){
-        tr.className='group-row';var span=3+(vis.cat?1:0)+(vis.qty?1:0)+(vis.price?1:0)+(vis.start?1:0)+(vis.end?1:0);
+        tr.className='group-row';var span=columnCount-2;
         tr.innerHTML='<td><span class="drag-handle" draggable="true" data-idx="'+index+'" aria-label="拖动分组">⠿</span></td><td colspan="'+span+'"><input data-field="name" value="'+QI.esc(item.name)+'" aria-label="分组名称"></td><td><button class="item-del-btn" type="button" aria-label="删除分组"><i data-lucide="x"></i></button></td>';
       }else{
         var subtotal=(parseFloat(item.qty)||0)*(parseFloat(item.price)||0),catOptions=QI.CATS.map(function(cat){return '<option'+(cat===item.cat?' selected':'')+'>'+QI.esc(cat)+'</option>';}).join('');
         var html='<td><span class="drag-handle" draggable="true" data-idx="'+index+'" aria-label="拖动条目">⠿</span></td><td><input data-field="name" value="'+QI.esc(item.name)+'" placeholder="项目名称"></td>';
         if(vis.cat)html+='<td><select data-field="cat">'+catOptions+'</select></td>';if(vis.qty)html+='<td><input data-field="qty" type="number" value="'+(item.qty==null?1:item.qty)+'" min="0" inputmode="decimal" style="text-align:right"></td>';if(vis.price)html+='<td><input data-field="price" type="number" value="'+(item.price||0)+'" min="0" inputmode="decimal" style="text-align:right"></td>';
-        html+='<td class="td-total">'+QI.esc(q.currency||'¥')+money(subtotal)+'</td>';if(vis.start)html+='<td><input data-field="start" type="date" value="'+QI.esc(item.start||'')+'"></td>';if(vis.end)html+='<td><input data-field="end" type="date" value="'+QI.esc(item.end||'')+'"></td>';
+        if(showSubtotal)html+='<td class="td-total">'+QI.esc(q.currency||'¥')+money(subtotal)+'</td>';
+        if(vis.start)html+='<td><input data-field="start" type="date" value="'+QI.esc(item.start||'')+'"></td>';if(vis.end)html+='<td><input data-field="end" type="date" value="'+QI.esc(item.end||'')+'"></td>';
         html+='<td><button class="item-note-btn" type="button" aria-label="编辑备注"><i data-lucide="pencil-line"></i></button><button class="item-del-btn" type="button" aria-label="删除条目"><i data-lucide="x"></i></button></td>';tr.innerHTML=html;
       }
       tr.querySelectorAll('[data-field]').forEach(function(field){field.addEventListener('input',function(){QI.updateItem(index,field.dataset.field,field.value);});});
@@ -129,8 +169,29 @@
   }
   function clearDragTargets(body){body.querySelectorAll('tr').forEach(function(row){row.classList.remove('drag-target-above','drag-target-below');});}
 
-  QI.calcTotals=function(q){var subtotal=0;(q.items||[]).forEach(function(item){if(item.type!=='group')subtotal+=(parseFloat(item.qty)||0)*(parseFloat(item.price)||0);});var discount=subtotal*(parseFloat(q.discount)||0)/100,after=subtotal-discount,tax=after*(parseFloat(q.tax)||0)/100;return{subtotal:subtotal,discount:discount,afterDiscount:after,tax:tax,total:after+tax};};
-  QI.renderSummary=function(){var q=QI.getCurrentQuote(),container=document.getElementById('summary');if(!q){container.innerHTML='';return;}var total=QI.calcTotals(q),cur=QI.esc(q.currency||'¥'),html='<div class="summary-row"><span class="lbl">小计</span><span>'+cur+money(total.subtotal)+'</span></div>';if(total.discount)html+='<div class="summary-row"><span class="lbl">折扣 ('+q.discount+'%)</span><span>-'+cur+money(total.discount)+'</span></div>';if(total.tax)html+='<div class="summary-row"><span class="lbl">税费 ('+q.tax+'%)</span><span>'+cur+money(total.tax)+'</span></div>';html+='<div class="summary-row total"><span>合计</span><span>'+cur+money(total.total)+'</span></div>';container.innerHTML=html;};
+  QI.formatQuantity=function(value){return value.toLocaleString('zh-CN',{maximumSignificantDigits:15});};
+  QI.calcTotals=function(q){
+    var subtotal=0,quantity=0;
+    (q.items||[]).forEach(function(item){
+      if(item.type==='group')return;
+      var qty=parseFloat(item.qty)||0;
+      quantity+=qty;
+      subtotal+=qty*(parseFloat(item.price)||0);
+    });
+    var discount=subtotal*(parseFloat(q.discount)||0)/100,after=subtotal-discount,tax=after*(parseFloat(q.tax)||0)/100;
+    return{quantity:quantity,subtotal:subtotal,discount:discount,afterDiscount:after,tax:tax,total:after+tax};
+  };
+  QI.renderSummary=function(){
+    var q=QI.getCurrentQuote(),container=document.getElementById('summary');
+    if(!q){container.innerHTML='';return;}
+    var total=QI.calcTotals(q),quantity=document.getElementById('items-quantity-total'),cur=QI.esc(q.currency||'¥'),html='';
+    if(quantity)quantity.textContent=QI.formatQuantity(total.quantity);
+    if(q.showSubtotal!==false)html+='<div class="summary-row"><span class="lbl">小计</span><span>'+cur+money(total.subtotal)+'</span></div>';
+    if(total.discount)html+='<div class="summary-row"><span class="lbl">折扣 ('+q.discount+'%)</span><span>-'+cur+money(total.discount)+'</span></div>';
+    if(total.tax)html+='<div class="summary-row"><span class="lbl">税费 ('+q.tax+'%)</span><span>'+cur+money(total.tax)+'</span></div>';
+    html+='<div class="summary-row total"><span>合计</span><span>'+cur+money(total.total)+'</span></div>';
+    container.innerHTML=html;
+  };
 
   QI.renderPaletteChips=function(){var container=document.getElementById('palette-chips');container.innerHTML='';Object.keys(QI.PALETTES).forEach(function(key){var palette=QI.PALETTES[key],button=document.createElement('button');button.type='button';button.className='palette-chip'+(QI.state.palette===key?' active':'');button.title=palette.label;button.setAttribute('aria-label',palette.label);palette.colors.slice(0,5).forEach(function(color){var swatch=document.createElement('span');swatch.className='palette-swatch';swatch.style.background=color;button.appendChild(swatch);});button.addEventListener('click',function(){QI.state.palette=key;QI.renderPaletteChips();QI.renderGantt();if(QI.state.previewOpen)QI.renderPreview();QI.scheduleAutosave();});container.appendChild(button);});};
   QI.renderGantt=function(){

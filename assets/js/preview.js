@@ -48,22 +48,27 @@
   function quoteColumns(q){
     var vis=QI.state.colVis,columns=[{label:'项目',weight:2,value:function(item){return item.name||'-';}}];
     if(vis.cat)columns.push({label:'类别',weight:1,value:function(item){return item.cat||'';}});
-    if(vis.qty)columns.push({label:'数量',weight:.65,right:true,value:function(item){return parseFloat(item.qty)||0;}});
+    if(vis.qty)columns.push({label:'数量',quantity:true,weight:.65,right:true,value:function(item){return parseFloat(item.qty)||0;}});
     if(q.hidePrices){
       if(vis.start&&(q.items||[]).some(function(item){return item.start;}))columns.push({label:'开始',weight:1,value:function(item){return item.start||'';}});
       if(vis.end&&(q.items||[]).some(function(item){return item.end;}))columns.push({label:'结束',weight:1,value:function(item){return item.end||'';}});
     }else{
       var currency=q.currency||'¥';
       if(vis.price)columns.push({label:'单价',weight:1,right:true,value:function(item){return currency+QI.money(item.price);}});
-      columns.push({label:'小计',weight:1,right:true,value:function(item){return currency+QI.money((parseFloat(item.qty)||0)*(parseFloat(item.price)||0));}});
+      if(q.showSubtotal!==false)columns.push({label:'小计',weight:1,right:true,value:function(item){return currency+QI.money((parseFloat(item.qty)||0)*(parseFloat(item.price)||0));}});
     }
     return columns;
   }
   function quoteRow(columns,item){
     if(item&&item.type==='group')return '<div class="pv-grid-row pv-grid-group"><div>'+QI.esc(item.name||'分组')+'</div></div>';
     var total=columns.reduce(function(sum,column){return sum+column.weight;},0);
-    return '<div class="pv-grid-row'+(item?'':' pv-grid-head')+'">'+columns.map(function(column,index){
-      return '<div '+(column.right?'class="r" ':index===0&&item?'class="pv-flow-text" ':'')+'style="flex-basis:'+(column.weight/total*100)+'%">'+QI.esc(item?column.value(item):column.label)+'</div>';
+    var isQuantityTotal=item&&item.type==='quantity-total';
+    var rowClass=isQuantityTotal?' pv-grid-quantity-total':item?'':' pv-grid-head';
+    return '<div class="pv-grid-row'+rowClass+'">'+columns.map(function(column,index){
+      var value;
+      if(isQuantityTotal)value=index===0?'数量总计':column.quantity?QI.formatQuantity(item.qty):'';
+      else value=item?column.value(item):column.label;
+      return '<div '+(column.right?'class="r" ':index===0&&item&&!isQuantityTotal?'class="pv-flow-text" ':'')+'style="flex-basis:'+(column.weight/total*100)+'%">'+QI.esc(value)+'</div>';
     }).join('')+'</div>';
   }
 
@@ -72,11 +77,12 @@
     return q.notes||'';
   };
 
-  function totalsAndNotes(q,studio){
+  function totalsAndNotes(q,studio,totals){
     var html='';
     if(!q.hidePrices){
-      var totals=QI.calcTotals(q),cur=QI.esc(q.currency||'¥');
-      html='<div class="pv-section pv-totals"><div class="pv-total-row"><span class="lbl">小计</span><span>'+cur+QI.money(totals.subtotal)+'</span></div>';
+      var cur=QI.esc(q.currency||'¥');
+      html='<div class="pv-section pv-totals">';
+      if(q.showSubtotal!==false)html+='<div class="pv-total-row"><span class="lbl">小计</span><span>'+cur+QI.money(totals.subtotal)+'</span></div>';
       if(totals.discount)html+='<div class="pv-total-row"><span class="lbl">折扣 ('+q.discount+'%)</span><span>-'+cur+QI.money(totals.discount)+'</span></div>';
       if(totals.tax)html+='<div class="pv-total-row"><span class="lbl">税费 ('+q.tax+'%)</span><span>'+cur+QI.money(totals.tax)+'</span></div>';
       html+='<div class="pv-total-row grand"><span>合计</span><span>'+cur+QI.money(totals.total)+'</span></div></div>';
@@ -112,7 +118,7 @@
   }
 
   QI.buildDocument=async function(q,container,orientation){
-    var studio=QI.getStudioForQuote(q),theme=themeFor(q),columns=quoteColumns(q);
+    var studio=QI.getStudioForQuote(q),theme=themeFor(q),columns=quoteColumns(q),totals=QI.calcTotals(q);
     var wrapper=document.createElement('div'),source=document.createElement('div'),page,doc,grid,gridPages=0,contentHeight;
     wrapper.className='pv-pages';wrapper.style.zoom=1;
     container.replaceChildren(wrapper);
@@ -177,9 +183,10 @@
       if(item.note)entries+='<div class="pv-grid-row pv-grid-note"><div class="pv-flow-text">'+QI.esc(item.note)+'</div></div>';
     });
     if(group)entries+='<div class="pv-entry">'+group+'</div>';
+    if(columns.some(function(column){return column.quantity;}))entries+=quoteRow(columns,{type:'quantity-total',qty:totals.quantity});
     newPage();
     // Load the document's actual font subsets before measuring wrapped text.
-    source.innerHTML=header(q,studio)+intro(q,studio)+'<div class="pv-section pv-quote-page"><div class="pv-quote-grid">'+quoteRow(columns)+entries+'</div></div>'+totalsAndNotes(q,studio);
+    source.innerHTML=header(q,studio)+intro(q,studio)+'<div class="pv-section pv-quote-page"><div class="pv-quote-grid">'+quoteRow(columns)+entries+'</div></div>'+totalsAndNotes(q,studio,totals);
     doc.appendChild(source);
     await document.fonts.ready;
     if(wrapper.parentNode!==container)return null;
