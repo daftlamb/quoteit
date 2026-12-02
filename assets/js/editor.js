@@ -72,6 +72,55 @@
 
   QI.addItem=function(){var q=QI.getCurrentQuote();if(!q)return;q.items.push({type:'item',name:'',cat:QI.CATS[0],qty:1,price:0,start:'',end:'',note:''});QI.renderItems();QI.renderSummary();QI.renderGantt();if(QI.state.previewOpen)QI.renderPreview();QI.scheduleAutosave();};
   QI.addGroup=function(){var q=QI.getCurrentQuote();if(!q)return;q.items.push({type:'group',name:'分组标题'});QI.renderItems();QI.scheduleAutosave();};
+  QI.groupByCategory=function(){
+    var q=QI.getCurrentQuote();if(!q||!q.items.some(function(item){return item.type!=='group';}))return;
+    QI.showConfirm('按类别分组','用类别替换当前文件的分组标题，同类项目保持原有顺序。',function(){
+      var previous=q.items,groups=new Map();
+      previous.forEach(function(item){
+        if(item.type==='group')return;
+        var cat=item.cat||'其他';
+        if(!groups.has(cat))groups.set(cat,[]);
+        groups.get(cat).push(item);
+      });
+      var categories=QI.CATS.concat(Array.from(groups.keys()).filter(function(cat){return !QI.CATS.includes(cat);}));
+      q.items=categories.filter(function(cat){return groups.has(cat);}).flatMap(function(cat){return [{type:'group',name:cat}].concat(groups.get(cat));});
+      if(!QI.flushAutosave({manual:true})){q.items=previous;return;}
+      QI.renderWorkspace(true);
+    });
+  };
+
+  function setThumbnail(q,item,value){
+    if(QI.getCurrentQuote()!==q||!q.items.includes(item))return;
+    var previous=item.thumbnail;
+    if(value)item.thumbnail=value;else delete item.thumbnail;
+    if(!QI.flushAutosave()){
+      if(previous)item.thumbnail=previous;else delete item.thumbnail;
+      QI.showAlert('无法保存缩略图','浏览器存储空间不足，原有内容未更改。');
+      return;
+    }
+    QI.renderItems();
+    if(QI.state.previewOpen)QI.renderPreview();
+  }
+
+  function pickThumbnail(q,item){
+    var input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';
+    input.addEventListener('change',async function(){
+      var file=input.files[0];if(!file)return;
+      if(file.size>12*1024*1024){QI.showAlert('图片过大','请选择不超过 12 MB 的图片。');return;}
+      var url=URL.createObjectURL(file),value;
+      try{
+        var image=new Image();image.src=url;await image.decode();
+        var canvas=document.createElement('canvas'),ratio=Math.min(1,320/Math.max(image.naturalWidth,image.naturalHeight));
+        canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(image.naturalHeight*ratio));
+        var ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+        value=canvas.toDataURL('image/jpeg',.72);
+        if(!QI.isThumbnail(value))throw new Error('Invalid thumbnail');
+      }catch(error){QI.showAlert('无法读取图片','请选择有效的 JPG、PNG 或 WebP 图片。');return;}
+      finally{URL.revokeObjectURL(url);}
+      setThumbnail(q,item,value);
+    },{once:true});
+    input.click();
+  }
   QI.removeItem=function(index){var q=QI.getCurrentQuote();if(!q)return;q.items.splice(index,1);QI.renderItems();QI.renderSummary();QI.renderGantt();if(QI.state.previewOpen)QI.renderPreview();QI.scheduleAutosave();};
   QI.updateItem=function(index,key,value){
     var q=QI.getCurrentQuote(),item=q&&q.items[index];if(!item)return;if(key==='qty'||key==='price')value=Math.max(0,parseFloat(value)||0);item[key]=value;
@@ -118,6 +167,7 @@
     if(vis.end)row+='<th style="width:12%">结束</th>';
     head.innerHTML=row+'<th style="width:64px"></th></tr>';
     body.innerHTML='';footer.innerHTML='';
+    document.getElementById('btn-group-category').disabled=!q||!q.items.some(function(item){return item.type!=='group';});
     if(!q)return;
     var columnCount=head.rows[0].cells.length;
     if(vis.qty){
@@ -131,15 +181,22 @@
         tr.className='group-row';var span=columnCount-2;
         tr.innerHTML='<td><span class="drag-handle" draggable="true" data-idx="'+index+'" aria-label="拖动分组">⠿</span></td><td colspan="'+span+'"><input data-field="name" value="'+QI.esc(item.name)+'" aria-label="分组名称"></td><td><button class="item-del-btn" type="button" aria-label="删除分组"><i data-lucide="x"></i></button></td>';
       }else{
-        var subtotal=(parseFloat(item.qty)||0)*(parseFloat(item.price)||0),catOptions=QI.CATS.map(function(cat){return '<option'+(cat===item.cat?' selected':'')+'>'+QI.esc(cat)+'</option>';}).join('');
-        var html='<td><span class="drag-handle" draggable="true" data-idx="'+index+'" aria-label="拖动条目">⠿</span></td><td><input data-field="name" value="'+QI.esc(item.name)+'" placeholder="项目名称"></td>';
+        var categories=item.cat&&!QI.CATS.includes(item.cat)?QI.CATS.concat(item.cat):QI.CATS;
+        var subtotal=(parseFloat(item.qty)||0)*(parseFloat(item.price)||0),catOptions=categories.map(function(cat){return '<option'+(cat===item.cat?' selected':'')+'>'+QI.esc(cat)+'</option>';}).join('');
+        var hasThumb=QI.isThumbnail(item.thumbnail),thumbLabel=hasThumb?'替换缩略图':'上传缩略图';
+        var thumb=hasThumb?'<img src="'+QI.esc(item.thumbnail)+'" width="28" height="24" alt="">':'<i data-lucide="image-plus"></i>';
+        var html='<td><span class="drag-handle" draggable="true" data-idx="'+index+'" aria-label="拖动条目">⠿</span></td><td><div class="item-name-cell"><input data-field="name" value="'+QI.esc(item.name)+'" placeholder="项目名称"><div class="item-thumb-tools"><button class="item-note-btn item-thumb-btn" type="button" title="'+thumbLabel+'" aria-label="'+thumbLabel+'">'+thumb+'</button>';
+        if(hasThumb)html+='<button class="item-del-btn item-thumb-remove" type="button" title="移除缩略图" aria-label="移除缩略图"><i data-lucide="x"></i></button>';
+        html+='</div></div></td>';
         if(vis.cat)html+='<td><select data-field="cat">'+catOptions+'</select></td>';if(vis.qty)html+='<td><input data-field="qty" type="number" value="'+(item.qty==null?1:item.qty)+'" min="0" inputmode="decimal" style="text-align:right"></td>';if(vis.price)html+='<td><input data-field="price" type="number" value="'+(item.price||0)+'" min="0" inputmode="decimal" style="text-align:right"></td>';
         if(showSubtotal)html+='<td class="td-total">'+QI.esc(q.currency||'¥')+money(subtotal)+'</td>';
         if(vis.start)html+='<td><input data-field="start" type="date" value="'+QI.esc(item.start||'')+'"></td>';if(vis.end)html+='<td><input data-field="end" type="date" value="'+QI.esc(item.end||'')+'"></td>';
         html+='<td><button class="item-note-btn" type="button" aria-label="编辑备注"><i data-lucide="pencil-line"></i></button><button class="item-del-btn" type="button" aria-label="删除条目"><i data-lucide="x"></i></button></td>';tr.innerHTML=html;
       }
       tr.querySelectorAll('[data-field]').forEach(function(field){field.addEventListener('input',function(){QI.updateItem(index,field.dataset.field,field.value);});});
-      var del=tr.querySelector('.item-del-btn');if(del)del.addEventListener('click',function(){QI.removeItem(index);});
+      var del=tr.querySelector('.item-del-btn:not(.item-thumb-remove)');if(del)del.addEventListener('click',function(){QI.removeItem(index);});
+      var thumbButton=tr.querySelector('.item-thumb-btn');if(thumbButton)thumbButton.addEventListener('click',function(){pickThumbnail(q,item);});
+      var removeThumb=tr.querySelector('.item-thumb-remove');if(removeThumb)removeThumb.addEventListener('click',function(){setThumbnail(q,item,'');});
       var note=tr.querySelector('.item-note-btn');if(note)note.addEventListener('click',function(){var noteRow=document.getElementById('note-row-'+index);if(noteRow)noteRow.hidden=!noteRow.hidden;});
       body.appendChild(tr);
       if(item.type!=='group'){

@@ -32,7 +32,9 @@
     q.items=q.items.map(function(item){
       if(item&&item.type==='group')return{type:'group',name:item.name||'分组标题'};
       item=item&&typeof item==='object'?item:{};
-      return{type:'item',name:item.name||'',cat:item.cat||QI.CATS[0],qty:item.qty==null?1:item.qty,price:item.price==null?0:item.price,start:item.start||'',end:item.end||'',note:item.note||''};
+      var row={type:'item',name:item.name||'',cat:item.cat||QI.CATS[0],qty:item.qty==null?1:item.qty,price:item.price==null?0:item.price,start:item.start||'',end:item.end||'',note:item.note||''};
+      if(QI.isThumbnail(item.thumbnail))row.thumbnail=item.thumbnail;
+      return row;
     });
     q.id=q.id||QI.uid('q');q.title=q.title||'未命名报价';q.number=q.number||'';q.client=q.client||'';q.contact=q.contact||'';
     q.date=q.date||QI.localDate();q.expiry=q.expiry||'';q.desc=q.desc||'';q.tax=Number.isFinite(Number(q.tax))?Number(q.tax):3;

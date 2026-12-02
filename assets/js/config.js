@@ -13,7 +13,8 @@
     }
   };
 
-  QI.CATS=['品牌设计','视觉设计','动态设计','插画','摄影','策划','印刷','其他'];
+  QI.CATS=['品牌设计','视觉设计','动态设计','插画','摄影','策划','印刷','其他','活动常规类','线上电子类','导视物料类','品牌形象类','会员礼品类'];
+  QI.isThumbnail=function(value){return typeof value==='string'&&value.length<=85000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value);};
   QI.COLUMNS=[
     {key:'cat',label:'类别'},{key:'qty',label:'数量'},{key:'price',label:'单价'},
     {key:'start',label:'开始'},{key:'end',label:'结束'}

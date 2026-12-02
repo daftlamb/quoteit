@@ -107,6 +107,8 @@
     QI.flushAutosave();
     var q=QI.getCurrentQuote();if(!q)return;
     var copy=QI.clone(q),studio=QI.clone(QI.getStudioForQuote(q)),sealRemoved=!!copy.sealImg;
+    var thumbnailsRemoved=copy.items.some(function(item){return !!item.thumbnail;}),omitted=[sealRemoved?'签章':'',thumbnailsRemoved?'缩略图':''].filter(Boolean).join('、');
+    copy.items.forEach(function(item){delete item.thumbnail;});
     delete copy.sealImg;delete copy.sealSize;
     if(copy.hidePrices){
       copy.notes=QI.documentNotes(copy,studio);
@@ -118,8 +120,8 @@
     var payload={format:'quoteit-share',version:3,quote:copy,studio:studio},longUrl=location.href.split('#')[0]+shareHash(payload),cached=QI.getCachedShortLink(longUrl);
     setShareBar('',cached?'正在读取短链':'正在生成短链');
     function isCurrent(){return q===QI.getCurrentQuote()&&!!q.hidePrices===!!copy.hidePrices&&!document.getElementById('share-bar').hidden;}
-    try{var url=cached||await shortenUrl(longUrl);if(!isCurrent())return;if(!cached)QI.cacheShortLink(longUrl,url);setShareBar(url,sealRemoved?'短链已就绪，签章未包含':'短链已就绪');await copyText(url);QI.showToast('短链已复制');}
-    catch(error){if(!isCurrent())return;setShareBar(longUrl,'短链暂不可用，已使用原链接');await copyText(longUrl);QI.showToast('原始分享链接已复制');}
+    try{var url=cached||await shortenUrl(longUrl);if(!isCurrent())return;if(!cached)QI.cacheShortLink(longUrl,url);setShareBar(url,'短链已就绪'+(omitted?'，不含'+omitted:''));await copyText(url);QI.showToast('短链已复制');}
+    catch(error){if(!isCurrent())return;setShareBar(longUrl,'短链暂不可用，已使用原链接'+(omitted?'，不含'+omitted:''));await copyText(longUrl);QI.showToast('原始分享链接已复制');}
   };
   QI.copyDisplayedShareLink=async function(){var url=document.getElementById('share-url-text').textContent;if(!url)return;try{await copyText(url);QI.showToast('链接已复制');}catch(error){QI.showAlert('复制失败','请手动选择并复制链接。');}};
   QI.checkSharedView=function(){
